@@ -381,12 +381,9 @@
     }
 
     function formatThousands(value){
-      const raw = String(value ?? '').trim();
-      if(!raw) return raw;
-      const num = raw.replace(/[^\d]/g, '');
-      if(!num) return raw;
-      return num.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    }
+  return String(value ?? '').trim();
+}
+
 
     function looksLikePrice(text){
       const t = String(text ?? '').trim();
