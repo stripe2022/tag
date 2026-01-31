@@ -117,9 +117,9 @@
 
     /* ✅ Etiqueta: ancho automático según contenido */
     .label{
-      min-width: calc(var(--label-w-mm) * 1mm);        /* ancho base (70mm) */
-      width: fit-content;                               /* crece según contenido */
-      max-width: calc(var(--label-max-w-mm) * 1mm);     /* límite de crecimiento */
+      min-width: calc(var(--label-w-mm) * 1mm);
+      width: fit-content;
+      max-width: calc(var(--label-max-w-mm) * 1mm);
       height: calc(var(--label-h-mm) * 1mm);
 
       border: var(--border-w) var(--border-style) var(--border-color);
@@ -135,7 +135,7 @@
       font-weight: calc(var(--bold) * 700 + (1 - var(--bold)) * 400);
       user-select: none;
 
-      overflow: hidden; /* si llega al max-width, no desborda fuera */
+      overflow: hidden;
     }
 
     .name{
@@ -155,12 +155,12 @@
       line-height: 1;
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: clip; /* sin ... */
+      text-overflow: clip;
     }
 
     /* ✅ Precio con CUP: inline-flex para empujar el ancho del marco */
     .priceWrap{
-      display: inline-flex;     /* clave para que el marco crezca */
+      display: inline-flex;
       align-items: baseline;
       justify-content: center;
       gap: 10px;
@@ -180,7 +180,7 @@
     .priceNum{
       min-width: 0;
       overflow: hidden;
-      text-overflow: clip; /* sin ... */
+      text-overflow: clip;
     }
 
     .priceCur{
@@ -350,7 +350,79 @@
 
     let state = { bold:false, cup:false };
 
+    const STORAGE_KEY = 'etiquetas_app_state_v1';
+
     function setVar(name, value){ root.style.setProperty(name, value); }
+
+    function saveState(){
+      // guardamos el HTML de cada etiqueta (simple y robusto)
+      const labels = Array.from(document.querySelectorAll('.label')).map(el => el.innerHTML);
+
+      const data = {
+        labels,
+        settings: {
+          wmm: $('wmm').value,
+          hmm: $('hmm').value,
+          nameSize: $('nameSize').value,
+          priceSize: $('priceSize').value,
+          soloSize: $('soloSize').value,
+          border: $('border').value,
+          pad: $('pad').value,
+          align: $('align').value,
+          bold: state.bold,
+          cup: state.cup
+        }
+      };
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function loadState(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+
+      try{
+        const data = JSON.parse(raw);
+
+        // settings
+        if(data.settings){
+          $('wmm').value = data.settings.wmm ?? $('wmm').value;
+          $('hmm').value = data.settings.hmm ?? $('hmm').value;
+          $('nameSize').value = data.settings.nameSize ?? $('nameSize').value;
+          $('priceSize').value = data.settings.priceSize ?? $('priceSize').value;
+          $('soloSize').value = data.settings.soloSize ?? $('soloSize').value;
+          $('border').value = data.settings.border ?? $('border').value;
+          $('pad').value = data.settings.pad ?? $('pad').value;
+          $('align').value = data.settings.align ?? $('align').value;
+
+          state.bold = !!data.settings.bold;
+          $('bold').textContent = `Negrita: ${state.bold ? 'ON' : 'OFF'}`;
+          state.cup = !!data.settings.cup;
+          setCup(state.cup);
+        }
+
+        applySettings();
+
+        // etiquetas
+        if(Array.isArray(data.labels)){
+          const grid = $('grid');
+          grid.innerHTML = '';
+          data.labels.forEach(html => {
+            const el = document.createElement('div');
+            el.className = 'label';
+            el.innerHTML = html;
+            el.title = 'Toca para borrar';
+            el.addEventListener('click', () => {
+              el.remove();
+              saveState();
+            });
+            grid.appendChild(el);
+          });
+        }
+      }catch(e){
+        console.warn('No se pudo restaurar el estado', e);
+      }
+    }
 
     function applySettings(){
       setVar('--label-w-mm', `${+$('wmm').value || 70}`);
@@ -365,6 +437,9 @@
 
       setVar('--align', $('align').value);
       setVar('--bold', state.bold ? 1 : 0);
+
+      // guarda cambios de settings
+      saveState();
     }
 
     function escapeHtml(str){
@@ -381,9 +456,8 @@
     }
 
     function formatThousands(value){
-  return String(value ?? '').trim();
-}
-
+      return String(value ?? '').trim();
+    }
 
     function looksLikePrice(text){
       const t = String(text ?? '').trim();
@@ -453,7 +527,10 @@
       }
 
       el.title = 'Toca para borrar';
-      el.addEventListener('click', () => el.remove());
+      el.addEventListener('click', () => {
+        el.remove();
+        saveState();
+      });
 
       return el;
     }
@@ -472,6 +549,8 @@
       $('name').value = '';
       $('price').value = '';
       $('name').focus();
+
+      saveState();
     }
 
     function setCup(on){
@@ -479,6 +558,7 @@
       const sw = $('cupSwitch');
       sw.classList.toggle('on', state.cup);
       sw.setAttribute('aria-checked', String(state.cup));
+      saveState();
     }
 
     $('cupSwitch').addEventListener('click', () => setCup(!state.cup));
@@ -495,13 +575,20 @@
     });
 
     $('add').addEventListener('click', addLabel);
-    $('clear').addEventListener('click', () => { $('grid').innerHTML = ''; });
+
+    // ✅ Limpiar hoja también borra el localStorage
+    $('clear').addEventListener('click', () => {
+      $('grid').innerHTML = '';
+      localStorage.removeItem(STORAGE_KEY);
+    });
+
     $('print').addEventListener('click', () => { applySettings(); window.print(); });
 
     $('bold').addEventListener('click', () => {
       state.bold = !state.bold;
       $('bold').textContent = `Negrita: ${state.bold ? 'ON' : 'OFF'}`;
       applySettings();
+      saveState();
     });
 
     ['name','price'].forEach(id=>{
@@ -510,7 +597,10 @@
       });
     });
 
-    setCup(false);
+    // ✅ Cargar estado guardado al abrir
+    loadState();
+
+    // Si no había nada guardado, estado inicial
     applySettings();
   </script>
 </body>
